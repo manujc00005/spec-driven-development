@@ -422,6 +422,24 @@ fi
 
 log "Active profiles: ${ACTIVE_PROFILES[*]}"
 
+# Skills the adopter archived on purpose: listed in "excludedSkills" of the central
+# .sdd-install.json. Without this, every update would copy them back as "new".
+EXCLUDED_SKILLS=()
+if [ -f "$CENTRAL_DIR/.sdd-install.json" ]; then
+  while IFS= read -r _x; do [ -n "$_x" ] && EXCLUDED_SKILLS+=("${_x%$'\r'}"); done < <(python3 -c 'import json,sys
+try: print("\n".join(json.load(open(sys.argv[1], encoding="utf-8-sig")).get("excludedSkills") or []))
+except Exception: pass' "$CENTRAL_DIR/.sdd-install.json")
+fi
+if [ ${#EXCLUDED_SKILLS[@]} -gt 0 ]; then
+  _kept=()
+  for s in ${ACTIVE_SKILLS[@]+"${ACTIVE_SKILLS[@]}"}; do
+    _drop=0; for x in "${EXCLUDED_SKILLS[@]}"; do [ "$s" = "$x" ] && _drop=1; done
+    [ "$_drop" -eq 0 ] && _kept+=("$s")
+  done
+  ACTIVE_SKILLS=(${_kept[@]+"${_kept[@]}"})
+  log "Excluded by the adopter (excludedSkills in .sdd-install.json): ${EXCLUDED_SKILLS[*]}"
+fi
+
 # Spec 030 AC-017: a blanket request states what it left out, by name. Omitting these
 # silently is how an adopter ends up believing they installed everything.
 if [ ${#SKIPPED_BILLABLE[@]} -gt 0 ]; then
@@ -1175,6 +1193,7 @@ data = {
     "profileState": state,
     "linkUserClaude": old.get("linkUserClaude") is True or link_flag == "1",
     "sourceClone": source_clone,
+    "excludedSkills": old.get("excludedSkills") or [],
 }
 with open(manifest_path, "w", encoding="utf-8") as f:
     json.dump(data, f, indent=2)
