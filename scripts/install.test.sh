@@ -558,6 +558,24 @@ else
   pass "--all-profiles: reported active profiles match the manifest exactly"
 fi
 
+# excludedSkills: a skill the adopter archived stays out on re-install, and the
+# manifest keeps the list for the next update.
+EXDIR="$TMP_BASE/excluded-skills"
+bash "$REPO_ROOT/install.sh" --central-dir "$EXDIR/central" --skip-link >/dev/null 2>&1
+python3 -c 'import json,sys;p=sys.argv[1];d=json.load(open(p));d["excludedSkills"]=["stopper"];json.dump(d,open(p,"w"))' "$EXDIR/central/.sdd-install.json"
+rm -rf "$EXDIR/central/skills/stopper"
+bash "$REPO_ROOT/install.sh" --central-dir "$EXDIR/central" --skip-link >/dev/null 2>&1
+ex_kept="$(manifest_field "$EXDIR/central/.sdd-install.json" 'd.get("excludedSkills")')"
+if [ -d "$EXDIR/central/skills/stopper" ]; then
+  fail "excludedSkills: an archived skill came back on re-install"
+elif [ "$ex_kept" != "['stopper']" ]; then
+  fail "excludedSkills: the manifest lost the list" "got: $ex_kept"
+elif [ ! -d "$EXDIR/central/skills/spec-create" ]; then
+  fail "excludedSkills: a skill that is not excluded was not installed"
+else
+  pass "excludedSkills: archived skill stays out and the list survives the re-install"
+fi
+
 echo
 echo "Results: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ] || exit 1
